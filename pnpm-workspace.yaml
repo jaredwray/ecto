@@ -14,5 +14,8 @@ allowBuilds:
 # Transitive security floors.
 # undici@7 requests resolve to 8.12.4.
 # miniflare requests undici 7.29.1, so the floor stays.
+# miniflare pins ws to 8.21.0. No miniflare release allows ws 8.23.0.
+# The range is ^8.23.0. Resolution stays at 8.23.0 while 8.23.1 is inside the cooldown.
 overrides:
   "undici@7": "8.12.4"
+  "miniflare>ws": "^8.23.0"
