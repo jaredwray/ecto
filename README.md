@@ -227,6 +227,19 @@ ecto.render(source, data, undefined, undefined, "./path/to/output/file.html").th
 
 Notice the `undefined` value passed into the `engineName` parameter. This is done because we already have the [defaultEngine](#default-engine) set to [EJS](https://www.npmjs.com/package/ejs). If you want you can easily add it in here too.
 
+You can also give an options object in place of the arguments that come after `data`. All four render functions accept it. The object can have `engineName`, `rootTemplatePath`, `filePathOutput`, and `partials`:
+
+```javascript
+const ecto = new Ecto();
+
+await ecto.render("{{> header}}", { title: "Home" }, {
+  engineName: "handlebars",
+  partials: { header: "<h1>{{title}}</h1>" }
+}); //returns <h1>Home</h1>
+```
+
+See [Partials from memory](#partials-from-memory) for the rules of the `partials` option.
+
 -----
 
 ## Render From File
@@ -620,6 +633,18 @@ const source = "{{year}}";
 await ecto.render(source, undefined, "handlebars"); //returns current year as a number
 ```
 
+### Partials from memory
+
+Set the `partials` option to give the source of each partial in the render call. Each key is the name of a partial. If you do not set `rootTemplatePath`, `render` and `renderSync` do not read partial files.
+
+* The partials apply to that call only.
+* They have priority over partial files, over the `partials` engine option, and over partials from `registerPartial`.
+* Only Handlebars and Mustache accept this option. A different engine emits an `error` event.
+
+### Compiled templates
+
+Ecto compiles each Handlebars template and partial one time. It then uses the compiled template for the next render. Ecto compiles the source again if the source or a compile option changes. It keeps the 1000 templates that it used last.
+
 ### Helper safety
 
 A template that calls one of the helpers below fails until you set `unsafeHelpers`. Ecto does not register helpers that read files, resolve file paths, render raw HTML, or change object prototypes.
@@ -769,6 +794,7 @@ type RenderContext = {
   engineName: string;              // Engine being used
   rootTemplatePath?: string;       // Root path for partials
   filePathOutput?: string;         // Output file path (modifiable; used when writing)
+  partials?: Record<string, string>; // Partials of this call (modifiable)
   cached: boolean;                 // True when this call was served from cache
 };
 
@@ -1241,11 +1267,19 @@ interface EngineInterface {
   // Root path for templates (used for partials/includes)
   rootTemplatePath?: string;
 
+  // Set to true if the engine accepts partials for one render call
+  supportsPartials?: boolean;
+
   // Async rendering method
-  render(source: string, data?: Record<string, unknown>): Promise<string>;
+  render(source: string, data?: Record<string, unknown>, options?: EngineRenderOptions): Promise<string>;
 
   // Synchronous rendering method
-  renderSync(source: string, data?: Record<string, unknown>): string;
+  renderSync(source: string, data?: Record<string, unknown>, options?: EngineRenderOptions): string;
+}
+
+interface EngineRenderOptions {
+  // The source of each partial for this render call
+  partials?: Record<string, string>;
 }
 ```
 

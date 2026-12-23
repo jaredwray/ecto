@@ -201,6 +201,15 @@ it("cache keys include the template root and the instance", async () => {
 	}
 });
 
+it("cache keys include the partials of the call", async () => {
+	const ecto = new Ecto({ cache: true, cacheSync: true });
+	for (const part of ["ONE", "TWO"]) {
+		const options = { engineName: "handlebars", partials: { part } };
+		expect(await ecto.render("{{> part}}", {}, options)).toBe(part);
+		expect(ecto.renderSync("{{> part}}", {}, options)).toBe(part);
+	}
+});
+
 it("cache does not reuse a result for data that JSON cannot store", async () => {
 	const ecto = new Ecto({ cache: true, cacheSync: true });
 	expect(await ecto.render("<%= fn() %>", { fn: () => "one" })).toBe("one");

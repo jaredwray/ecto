@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { Handlebars } from "../../src/engines/handlebars.js";
 
 const exampleSource1 =
@@ -600,6 +600,68 @@ it("Handlebars - triple-stash inserts raw HTML without decoding entities", async
 	expect(
 		engine.renderSync("{{{generatedHtml}}}", { generatedHtml: html }),
 	).toBe(html);
+});
+
+it("Handlebars - compiles a template and its partials one time", async () => {
+	const engine = new Handlebars({ partials: { name: "{{person}}" } });
+	const compile = vi.spyOn(engine.engine, "compile");
+	const source = "Hello {{> name}}";
+
+	expect(await engine.render(source, { person: "Ada" })).toBe("Hello Ada");
+	expect(engine.renderSync(source, { person: "Bea" })).toBe("Hello Bea");
+	expect(compile.mock.calls.map(([text]) => text)).toEqual([
+		source,
+		"{{person}}",
+	]);
+
+	// The engine removes the oldest templates, so the memory has a limit
+	for (let index = 0; index < 1000; index++) {
+		engine.renderSync(`${index}`);
+	}
+	compile.mockClear();
+	engine.renderSync(source, { person: "Ada" });
+	expect(compile).toHaveBeenCalledWith(source, engine.opts);
+});
+
+it("Handlebars - compiles again after a change of the options or the engine", () => {
+	const engine = new Handlebars();
+	engine.engine.registerHelper("hasData", (options: { data?: unknown }) =>
+		String(Boolean(options.data)),
+	);
+	const source = "{{value}}{{> part}} {{hasData}}";
+	const data = { value: "&" };
+	const options = { partials: { part: "{{value}}" } };
+	expect(engine.renderSync(source, data, options)).toBe("&amp;&amp; true");
+
+	engine.opts = { noEscape: true };
+	expect(engine.renderSync(source, data, options)).toBe("&& true");
+
+	engine.opts = { noEscape: true, data: false };
+	expect(engine.renderSync(source, data, options)).toBe("&& false");
+
+	const other = new Handlebars();
+	other.engine.registerHelper("value", () => "HELPER");
+	other.engine.registerHelper("hasData", () => "");
+	engine.engine = other.engine;
+	expect(engine.renderSync(source, data, options)).toBe("HELPERHELPER ");
+});
+
+it("Handlebars - a render in a helper does not change the outer render", () => {
+	const engine = new Handlebars();
+	const source = "{{nested}}{{#if show}}{{> part}}{{/if}}";
+	engine.engine.registerHelper("nested", function (this: { inner?: boolean }) {
+		return this.inner
+			? ""
+			: engine.renderSync(
+					source,
+					{ show: true, inner: true },
+					{ partials: { part: "INNER " } },
+				);
+	});
+
+	expect(
+		engine.renderSync(source, { show: true }, { partials: { part: "OUTER" } }),
+	).toBe("INNER OUTER");
 });
 
 it("Handlebars - file partials stay inside one root", () => {
