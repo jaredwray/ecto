@@ -1302,7 +1302,14 @@ The `BaseEngine` class provides useful helper methods:
 
 # How to Contribute
 
-To contribute please ready our [CONTRIBUTING.md](CONTRIBUTING.md) guide. Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
+[Open an issue](https://github.com/jaredwray/ecto/issues/new/choose) to report a bug, request a feature, or suggest a documentation change.
+For bugs, include the package version, a small example, and the expected and actual results.
+
+Only maintainers and trusted collaborators can open pull requests.
+[Read why Jared changed how he accepts open source contributions](https://jaredwray.com/blog/open-source-contributions).
+
+See the [contribution guide](https://github.com/jaredwray/ecto/blob/main/CONTRIBUTING.md) and [Code of Conduct](https://github.com/jaredwray/ecto/blob/main/CODE_OF_CONDUCT.md).
+To report a vulnerability in private, follow the [security policy](https://github.com/jaredwray/ecto/blob/main/SECURITY.md).
 
 # License
 
