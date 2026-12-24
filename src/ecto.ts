@@ -5,7 +5,10 @@ import { Cacheable, CacheableMemory, createKeyv } from "cacheable";
 import { Hookified, type HookifiedOptions } from "hookified";
 import { Writr } from "writr";
 import type { BaseEngine } from "./base-engine.js";
-import type { EngineInterface } from "./engine-interface.js";
+import type {
+	EngineInterface,
+	EngineRenderOptions,
+} from "./engine-interface.js";
 import { EngineMap } from "./engine-map.js";
 import { EJS } from "./engines/ejs.js";
 import { Handlebars } from "./engines/handlebars.js";
@@ -55,6 +58,32 @@ export type EctoOptions = {
 } & HookifiedOptions;
 
 /**
+ * Options for one render call. Use them in place of the arguments that come
+ * after `data`.
+ */
+export type RenderOptions = {
+	/**
+	 * The engine to use, such as 'ejs' or 'handlebars'.
+	 */
+	engineName?: string;
+	/**
+	 * The folder that has the partials and the layouts.
+	 */
+	rootTemplatePath?: string;
+	/**
+	 * The file that gets the output.
+	 */
+	filePathOutput?: string;
+	/**
+	 * The source of each partial for this call only. Each key is the name of a
+	 * partial. These partials have priority over the partials of the engine and
+	 * over the files in `rootTemplatePath`. Only Handlebars and Mustache accept
+	 * them.
+	 */
+	partials?: Record<string, string>;
+};
+
+/**
  * Context passed to beforeRender and beforeRenderSync hooks
  */
 export type RenderContext = {
@@ -63,6 +92,7 @@ export type RenderContext = {
 	engineName: string;
 	rootTemplatePath?: string;
 	filePathOutput?: string;
+	partials?: Record<string, string>;
 	cached: boolean;
 };
 
@@ -299,13 +329,43 @@ export class Ecto extends Hookified {
 	 * @example
 	 * const result = await ecto.render('<%= name %>', { name: 'World' }, 'ejs');
 	 */
-	public async render(
+	public render(
 		source: string,
 		data?: Record<string, unknown>,
 		engineName?: string,
 		rootTemplatePath?: string,
 		filePathOutput?: string,
+	): Promise<string>;
+	/**
+	 * Render a template source with an options object. The options can have the
+	 * source of each partial, so the render does not read partial files.
+	 * @example
+	 * await ecto.render('{{> header}}', {}, {
+	 *   engineName: 'handlebars',
+	 *   partials: { header: '<h1>Hello</h1>' },
+	 * });
+	 */
+	public render(
+		source: string,
+		data: Record<string, unknown> | undefined,
+		options: RenderOptions,
+	): Promise<string>;
+	public async render(
+		source: string,
+		data?: Record<string, unknown>,
+		engine?: string | RenderOptions,
+		root?: string,
+		output?: string,
 	): Promise<string> {
+		const { engineName, rootTemplatePath, filePathOutput, partials } =
+			engine && typeof engine === "object"
+				? engine
+				: {
+						engineName: engine,
+						rootTemplatePath: root,
+						filePathOutput: output,
+						partials: undefined,
+					};
 		try {
 			const renderEngineName = this.resolveEngineName(engineName);
 			const cacheKey = this.cacheKey(
@@ -313,6 +373,7 @@ export class Ecto extends Hookified {
 				source,
 				data,
 				rootTemplatePath,
+				partials,
 			);
 			if (this._cache && cacheKey !== undefined) {
 				const cachedResult = await this._cache.get<string>(cacheKey);
@@ -326,6 +387,7 @@ export class Ecto extends Hookified {
 						engineName: renderEngineName,
 						rootTemplatePath,
 						filePathOutput,
+						partials,
 						cached: true,
 					};
 					await this.invokeHook(EctoEvents.beforeRender, context);
@@ -349,6 +411,7 @@ export class Ecto extends Hookified {
 				engineName: renderEngineName,
 				rootTemplatePath,
 				filePathOutput,
+				partials,
 				cached: false,
 			};
 
@@ -362,7 +425,11 @@ export class Ecto extends Hookified {
 			renderEngine.rootTemplatePath = context.rootTemplatePath;
 
 			// Get the output using potentially modified source and data
-			const rendered = await renderEngine.render(context.source, context.data);
+			const rendered = await renderEngine.render(
+				context.source,
+				context.data,
+				engineRenderOptions(renderEngine, context),
+			);
 
 			// Create render result for afterRender hook
 			const renderResult: RenderResult = { result: rendered, context };
@@ -405,7 +472,37 @@ export class Ecto extends Hookified {
 		engineName?: string,
 		rootTemplatePath?: string,
 		filePathOutput?: string,
+	): string;
+	/**
+	 * Render a template source with an options object. The options can have the
+	 * source of each partial, so the render does not read partial files.
+	 * @example
+	 * ecto.renderSync('{{> header}}', {}, {
+	 *   engineName: 'handlebars',
+	 *   partials: { header: '<h1>Hello</h1>' },
+	 * });
+	 */
+	public renderSync(
+		source: string,
+		data: Record<string, unknown> | undefined,
+		options: RenderOptions,
+	): string;
+	public renderSync(
+		source: string,
+		data?: Record<string, unknown>,
+		engine?: string | RenderOptions,
+		root?: string,
+		output?: string,
 	): string {
+		const { engineName, rootTemplatePath, filePathOutput, partials } =
+			engine && typeof engine === "object"
+				? engine
+				: {
+						engineName: engine,
+						rootTemplatePath: root,
+						filePathOutput: output,
+						partials: undefined,
+					};
 		try {
 			const renderEngineName = this.resolveEngineName(engineName);
 			const cacheKey = this.cacheKey(
@@ -413,6 +510,7 @@ export class Ecto extends Hookified {
 				source,
 				data,
 				rootTemplatePath,
+				partials,
 			);
 			if (this._cacheSync && cacheKey !== undefined) {
 				const cachedResult = this._cacheSync.get<string>(cacheKey);
@@ -426,6 +524,7 @@ export class Ecto extends Hookified {
 						engineName: renderEngineName,
 						rootTemplatePath,
 						filePathOutput,
+						partials,
 						cached: true,
 					};
 					this.invokeHookSync(EctoEvents.beforeRenderSync, context);
@@ -449,6 +548,7 @@ export class Ecto extends Hookified {
 				engineName: renderEngineName,
 				rootTemplatePath,
 				filePathOutput,
+				partials,
 				cached: false,
 			};
 
@@ -462,7 +562,11 @@ export class Ecto extends Hookified {
 			renderEngine.rootTemplatePath = context.rootTemplatePath;
 
 			// Get the output using potentially modified source and data
-			const rendered = renderEngine.renderSync(context.source, context.data);
+			const rendered = renderEngine.renderSync(
+				context.source,
+				context.data,
+				engineRenderOptions(renderEngine, context),
+			);
 
 			// Create render result for afterRenderSync hook
 			const renderResult: RenderResult = { result: rendered, context };
@@ -497,30 +601,49 @@ export class Ecto extends Hookified {
 	 * @example
 	 * const result = await ecto.renderFromFile('./templates/index.ejs', { title: 'Home' });
 	 */
-	public async renderFromFile(
+	public renderFromFile(
 		filePath: string,
 		data?: Record<string, unknown>,
 		rootTemplatePath?: string,
 		filePathOutput?: string,
 		engineName?: string,
+	): Promise<string>;
+	/**
+	 * Render a template file with an options object. The options can have the
+	 * source of each partial.
+	 */
+	public renderFromFile(
+		filePath: string,
+		data: Record<string, unknown> | undefined,
+		options: RenderOptions,
+	): Promise<string>;
+	public async renderFromFile(
+		filePath: string,
+		data?: Record<string, unknown>,
+		root?: string | RenderOptions,
+		output?: string,
+		engine?: string,
 	): Promise<string> {
-		let result = "";
-
-		const selected = this.engineNameForFile(filePath, engineName);
-		const templateRootPath = rootTemplatePath ?? nodePath.dirname(filePath);
+		const options =
+			root && typeof root === "object"
+				? root
+				: {
+						rootTemplatePath: root,
+						filePathOutput: output,
+						engineName: engine,
+					};
+		const engineName = this.engineNameForFile(filePath, options.engineName);
+		const rootTemplatePath =
+			options.rootTemplatePath ?? nodePath.dirname(filePath);
 
 		// Get the source
 		const source = await fs.promises.readFile(filePath, "utf8");
 
-		result = await this.render(
-			source,
-			data,
-			selected,
-			templateRootPath,
-			filePathOutput,
-		);
-
-		return result;
+		return this.render(source, data, {
+			...options,
+			engineName,
+			rootTemplatePath,
+		});
 	}
 
 	/**
@@ -540,24 +663,43 @@ export class Ecto extends Hookified {
 		rootTemplatePath?: string,
 		filePathOutput?: string,
 		engineName?: string,
+	): string;
+	/**
+	 * Render a template file with an options object. The options can have the
+	 * source of each partial.
+	 */
+	public renderFromFileSync(
+		filePath: string,
+		data: Record<string, unknown> | undefined,
+		options: RenderOptions,
+	): string;
+	public renderFromFileSync(
+		filePath: string,
+		data?: Record<string, unknown>,
+		root?: string | RenderOptions,
+		output?: string,
+		engine?: string,
 	): string {
-		let result = "";
-
-		const selected = this.engineNameForFile(filePath, engineName);
-		const templateRootPath = rootTemplatePath ?? nodePath.dirname(filePath);
+		const options =
+			root && typeof root === "object"
+				? root
+				: {
+						rootTemplatePath: root,
+						filePathOutput: output,
+						engineName: engine,
+					};
+		const engineName = this.engineNameForFile(filePath, options.engineName);
+		const rootTemplatePath =
+			options.rootTemplatePath ?? nodePath.dirname(filePath);
 
 		// Get the source
 		const source = fs.readFileSync(filePath, "utf8");
 
-		result = this.renderSync(
-			source,
-			data,
-			selected,
-			templateRootPath,
-			filePathOutput,
-		);
-
-		return result;
+		return this.renderSync(source, data, {
+			...options,
+			engineName,
+			rootTemplatePath,
+		});
 	}
 
 	/**
@@ -1244,7 +1386,7 @@ export class Ecto extends Hookified {
 	}
 
 	/**
-	 * Build a cache key for plain JSON data.
+	 * Build a cache key for plain JSON data and partials.
 	 * Data that JSON cannot store is not cached.
 	 */
 	private cacheKey(
@@ -1252,9 +1394,10 @@ export class Ecto extends Hookified {
 		source: string,
 		data: Record<string, unknown> | undefined,
 		rootTemplatePath?: string,
+		partials?: Record<string, string>,
 	): string | undefined {
 		const payload = data ?? null;
-		if (!isJsonFaithful(payload)) return undefined;
+		if (!isJsonFaithful([payload, partials ?? null])) return undefined;
 
 		const body = JSON.stringify({
 			scope: this.cacheScope,
@@ -1262,6 +1405,7 @@ export class Ecto extends Hookified {
 			root: normalizeRoot(rootTemplatePath),
 			source,
 			data: payload,
+			partials,
 		});
 		return createHash("sha256").update(body).digest("hex");
 	}
@@ -1325,6 +1469,23 @@ function frontMatterJson(data: Record<string, unknown>): string {
 	return JSON.stringify(data).replace(/-(?=--)/g, "\\u002d");
 }
 
+/**
+ * Give the options that the engine gets for this render. An engine that does
+ * not accept partials would ignore them, so this function throws an error.
+ */
+function engineRenderOptions(
+	engine: EngineInterface,
+	context: RenderContext,
+): EngineRenderOptions {
+	if (context.partials && !engine.supportsPartials) {
+		throw new Error(
+			`The ${context.engineName} engine does not accept the partials option.`,
+		);
+	}
+
+	return { partials: context.partials };
+}
+
 function normalizeRoot(root?: string): string {
 	if (root === undefined || root.trim() === "") return "";
 	return nodePath.resolve(root);
@@ -1379,7 +1540,10 @@ function isJsonFaithful(value: unknown, seen = new Set<object>()): boolean {
 
 // Export base types for developers who want to create custom engines
 export type { BaseEngine } from "./base-engine.js";
-export type { EngineInterface } from "./engine-interface.js";
+export type {
+	EngineInterface,
+	EngineRenderOptions,
+} from "./engine-interface.js";
 // Export all engine classes so developers can use them directly
 export { EJS } from "./engines/ejs.js";
 export { Handlebars } from "./engines/handlebars.js";

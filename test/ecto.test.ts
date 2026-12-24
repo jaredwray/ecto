@@ -404,6 +404,59 @@ it("Render from Template - Handlebars infers root path for partials", async () =
 	expect(source).toContain("ux layout");
 });
 
+it("render uses the partials of the call", async () => {
+	const directory = fs.mkdtempSync(nodePath.join(os.tmpdir(), "ecto-part-"));
+	const file = nodePath.join(directory, "page.hbs");
+	const source = "{{> part}} {{> nav/item}}";
+	fs.mkdirSync(nodePath.join(directory, "partials", "nav"), {
+		recursive: true,
+	});
+	fs.writeFileSync(file, source);
+	fs.writeFileSync(nodePath.join(directory, "partials", "part.hbs"), "FILE");
+	fs.writeFileSync(
+		nodePath.join(directory, "partials", "nav", "item.hbs"),
+		"FILE",
+	);
+	const ecto = new Ecto();
+	const partials = { part: "{{name}}" };
+	const data = { name: "CALL" };
+	try {
+		expect(await ecto.renderFromFile(file, data, { partials })).toBe(
+			"CALL FILE",
+		);
+		expect(ecto.renderFromFileSync(file, data, { partials })).toBe("CALL FILE");
+		const options = {
+			engineName: "handlebars",
+			rootTemplatePath: directory,
+			filePathOutput: nodePath.join(directory, "output.html"),
+		};
+		expect(await ecto.render(source, data, { ...options, partials })).toBe(
+			"CALL FILE",
+		);
+		expect(fs.readFileSync(options.filePathOutput, "utf8")).toBe("CALL FILE");
+
+		// The partials do not stay on the engine
+		expect(ecto.renderSync(source, data, options)).toBe("FILE FILE");
+	} finally {
+		fs.rmSync(directory, { recursive: true, force: true });
+	}
+});
+
+it("render refuses partials for an engine that does not accept them", async () => {
+	const ecto = new Ecto();
+	const errors: Error[] = [];
+	ecto.on(EctoEvents.error, (error) => {
+		errors.push(error);
+	});
+	const options = { engineName: "ejs", partials: { part: "text" } };
+	expect(await ecto.render("page", {}, options)).toBe("");
+	expect(ecto.renderSync("page", {}, options)).toBe("");
+	expect(errors.map((error) => error.message)).toEqual([
+		"The ejs engine does not accept the partials option.",
+		"The ejs engine does not accept the partials option.",
+	]);
+});
+
 it("Render from Template - Handlebars infers root path for partials synchronously", () => {
 	const ecto = new Ecto();
 	const source = ecto.renderFromFileSync(

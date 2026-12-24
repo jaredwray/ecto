@@ -2,11 +2,17 @@ import fs from "node:fs";
 import nodePath from "node:path";
 import { BaseEngine } from "../base-engine.js";
 import { readInsideRoot } from "../confined-read.js";
-import type { EngineInterface } from "../engine-interface.js";
+import type {
+	EngineInterface,
+	EngineRenderOptions,
+} from "../engine-interface.js";
+import { CompileCache } from "./compile-cache.js";
 import { createSafeFumanchu } from "./fumanchu-safety.js";
 
 export class Handlebars extends BaseEngine implements EngineInterface {
 	public partialsPath = ["partials", "includes", "templates"];
+	public readonly supportsPartials = true;
+	private compileCache = new CompileCache();
 
 	constructor(options?: Record<string, unknown>) {
 		super();
@@ -23,12 +29,17 @@ export class Handlebars extends BaseEngine implements EngineInterface {
 	async render(
 		source: string,
 		data?: Record<string, unknown>,
+		options?: EngineRenderOptions,
 	): Promise<string> {
-		return this.renderTemplate(source, data);
+		return this.renderTemplate(source, data, options);
 	}
 
-	renderSync(source: string, data?: Record<string, unknown>): string {
-		return this.renderTemplate(source, data);
+	renderSync(
+		source: string,
+		data?: Record<string, unknown>,
+		options?: EngineRenderOptions,
+	): string {
+		return this.renderTemplate(source, data, options);
 	}
 
 	/**
@@ -45,24 +56,49 @@ export class Handlebars extends BaseEngine implements EngineInterface {
 	}
 
 	/**
-	 * Compile and render one template.
-	 * File partials apply to this call only.
+	 * Render one template.
+	 * File partials and the partials of this call apply to this call only.
+	 *
+	 * The engine compiles each template one time and keeps it. A helper can
+	 * start a render in this render. The two renders must not use the same
+	 * compiled template, so the inner render gets a new cache.
 	 */
 	private renderTemplate(
 		source: string,
 		data?: Record<string, unknown>,
+		renderOptions?: EngineRenderOptions,
+	): string {
+		const cache = this.compileCache;
+		this.compileCache = new CompileCache();
+		try {
+			return this.renderWithCache(cache, source, data, renderOptions);
+		} finally {
+			this.compileCache = cache;
+		}
+	}
+
+	private renderWithCache(
+		cache: CompileCache,
+		source: string,
+		data?: Record<string, unknown>,
+		renderOptions?: EngineRenderOptions,
 	): string {
 		const options = this.templateOptions();
-		const template = this.engine.compile(source, options);
+		cache.use(this.engine, options);
+		const template = cache.get(this.engine, source);
 		const configured = (options?.partials ?? {}) as Record<string, unknown>;
-		const runtime = {
-			...(options ?? {}),
-			partials: {
-				...this.engine.partials,
-				...this.filePartials(),
-				...configured,
-			},
+		const partials: Record<string, unknown> = {
+			...this.engine.partials,
+			...this.filePartials(),
+			...configured,
+			...renderOptions?.partials,
 		};
+		for (const [name, partial] of Object.entries(partials)) {
+			if (typeof partial === "string") {
+				partials[name] = cache.get(this.engine, partial, name);
+			}
+		}
+		const runtime = { ...(options ?? {}), partials };
 
 		// Standard Handlebars semantics: `{{var}}` HTML-escapes, `{{{var}}}`
 		// inserts raw. No post-render entity decoding — a blanket decode
