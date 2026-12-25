@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { defaultOptions } from "liquidjs";
 import { expect, it } from "vitest";
 import { Liquid } from "../../src/engines/liquid.js";
 
@@ -217,4 +218,168 @@ it("Liquid - explicit root option is used when the template root is absent", asy
 		root: [testTemplateDirectory, ""],
 	});
 	expect(byList.renderSync(source, exampleData2)).toContain("John Doe");
+});
+
+it("Liquid - renderSync does not read a symlink that appears after the root check", () => {
+	const parent = fs.mkdtempSync(path.join(os.tmpdir(), "ecto-liquid-swap-"));
+	const root = path.join(parent, "root");
+	const outside = path.join(parent, "secret.liquid");
+	const page = path.join(root, "page.liquid");
+	fs.mkdirSync(root);
+	fs.writeFileSync(outside, "LIQUID-SECRET");
+	fs.writeFileSync(page, "INSIDE");
+	const originalRealpath = fs.realpathSync;
+	let swapped = false;
+	// LiquidJS checks the real path of the file, then reads the file.
+	// Swap the file in that gap so the later read follows the symlink.
+	fs.realpathSync = ((target: fs.PathLike, options?: fs.EncodingOption) => {
+		const real = originalRealpath.call(fs, target, options);
+		if (!swapped && String(target) === page) {
+			swapped = true;
+			fs.rmSync(page);
+			fs.symlinkSync(outside, page);
+		}
+		return real;
+	}) as typeof fs.realpathSync;
+	try {
+		const engine = new Liquid();
+		engine.rootTemplatePath = root;
+		expect(() => engine.renderSync("{% render 'page.liquid' %}")).toThrow(
+			/leaves the template root/,
+		);
+		expect(swapped).toBe(true);
+	} finally {
+		fs.realpathSync = originalRealpath;
+		fs.rmSync(parent, { recursive: true, force: true });
+	}
+});
+
+it("Liquid - render does not read a symlink that appears after the root check", async () => {
+	const parent = fs.mkdtempSync(path.join(os.tmpdir(), "ecto-liquid-swap-"));
+	const root = path.join(parent, "root");
+	const outside = path.join(parent, "secret.liquid");
+	const page = path.join(root, "page.liquid");
+	fs.mkdirSync(root);
+	fs.writeFileSync(outside, "LIQUID-SECRET");
+	fs.writeFileSync(page, "INSIDE");
+	const originalLstat = fs.lstat;
+	let swapped = false;
+	// LiquidJS keeps the callback `fs.realpath` from the time of its load.
+	// Node `fs.realpath` calls `fs.lstat` for each part of the path.
+	// Swap the file after that check so the later read follows the symlink.
+	fs.lstat = ((target: fs.PathLike, ...rest: unknown[]) => {
+		const callback = rest.pop() as (...results: unknown[]) => void;
+		const forward = originalLstat as unknown as (...args: unknown[]) => void;
+		forward.call(fs, target, ...rest, (...results: unknown[]) => {
+			if (!swapped && String(target) === page) {
+				swapped = true;
+				fs.rmSync(page);
+				fs.symlinkSync(outside, page);
+			}
+			callback(...results);
+		});
+	}) as typeof fs.lstat;
+	try {
+		const engine = new Liquid();
+		engine.rootTemplatePath = root;
+		await expect(engine.render("{% render 'page.liquid' %}")).rejects.toThrow(
+			/leaves the template root/,
+		);
+		expect(swapped).toBe(true);
+	} finally {
+		fs.lstat = originalLstat;
+		fs.rmSync(parent, { recursive: true, force: true });
+	}
+});
+
+it("Liquid - each search directory confines its own files", () => {
+	const parent = fs.mkdtempSync(path.join(os.tmpdir(), "ecto-liquid-dirs-"));
+	const first = path.join(parent, "first");
+	const second = path.join(parent, "second");
+	const partials = path.join(parent, "partials");
+	for (const directory of [first, second, partials]) {
+		fs.mkdirSync(directory);
+	}
+	fs.writeFileSync(path.join(parent, "secret.liquid"), "LIQUID-SECRET");
+	fs.writeFileSync(path.join(second, "page.liquid"), "SECOND");
+	fs.writeFileSync(path.join(partials, "part.liquid"), "PARTIAL");
+	try {
+		const byList = new Liquid({ root: [first, second] });
+		expect(byList.renderSync("{% render 'page.liquid' %}")).toBe("SECOND");
+		expect(() => byList.renderSync("{% render 'part.liquid' %}")).toThrow();
+
+		const byPartials = new Liquid({ partials });
+		byPartials.rootTemplatePath = first;
+		expect(byPartials.renderSync("{% render 'part.liquid' %}")).toBe("PARTIAL");
+		expect(() =>
+			byPartials.renderSync("{% render '../secret.liquid' %}"),
+		).toThrow();
+	} finally {
+		fs.rmSync(parent, { recursive: true, force: true });
+	}
+});
+
+it("Liquid - a caller fs that uses the default read stays inside the root", async () => {
+	const parent = fs.mkdtempSync(path.join(os.tmpdir(), "ecto-liquid-fs-"));
+	const root = path.join(parent, "root");
+	fs.mkdirSync(root);
+	fs.writeFileSync(path.join(parent, "secret.liquid"), "LIQUID-SECRET");
+	fs.writeFileSync(path.join(root, "page.liquid"), "INSIDE");
+	const defaults = defaultOptions.fs;
+	// This filesystem has no `contains`, so LiquidJS accepts each path.
+	const callerFs = {
+		exists: defaults.exists,
+		existsSync: defaults.existsSync,
+		readFile: defaults.readFile,
+		readFileSync: defaults.readFileSync,
+		resolve: (directory: string, file: string) =>
+			path.resolve(directory, `${file}.liquid`),
+	};
+	const engine = new Liquid({ fs: callerFs, relativeReference: false });
+	engine.rootTemplatePath = root;
+	try {
+		expect(engine.renderSync("{% render 'page' %}")).toBe("INSIDE");
+		expect(await engine.render("{% render 'page' %}")).toBe("INSIDE");
+		expect(() => engine.renderSync("{% render '../secret' %}")).toThrow(
+			/leaves the template root/,
+		);
+		await expect(engine.render("{% render '../secret' %}")).rejects.toThrow(
+			/leaves the template root/,
+		);
+		expect(callerFs.readFile).toBe(defaults.readFile);
+		expect(callerFs.readFileSync).toBe(defaults.readFileSync);
+	} finally {
+		fs.rmSync(parent, { recursive: true, force: true });
+	}
+});
+
+it("Liquid - a caller fs with its own read owns the read", async () => {
+	// The disk has no file of this filesystem.
+	class MemoryFs {
+		readonly #files = new Map([["/memory/page", "MEMORY"]]);
+
+		async exists(filepath: string): Promise<boolean> {
+			return this.existsSync(filepath);
+		}
+
+		existsSync(filepath: string): boolean {
+			return this.#files.has(filepath);
+		}
+
+		async readFile(filepath: string): Promise<string> {
+			return this.readFileSync(filepath);
+		}
+
+		readFileSync(filepath: string): string {
+			return this.#files.get(filepath) as string;
+		}
+
+		resolve(_directory: string, file: string): string {
+			return `/memory/${file}`;
+		}
+	}
+	const engine = new Liquid({ fs: new MemoryFs(), relativeReference: false });
+	engine.rootTemplatePath = "/memory";
+	expect(engine.renderSync("{% render 'page' %}")).toBe("MEMORY");
+	expect(await engine.render("{% render 'page' %}")).toBe("MEMORY");
 });
