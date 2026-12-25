@@ -25,6 +25,9 @@ export function readInsideRoot(
 	}
 
 	const parts = relative.split(nodePath.sep);
+	if (process.platform === "win32") {
+		return readInsideRootOnWindows(realRoot, parts);
+	}
 	const fileName = parts[parts.length - 1] as string;
 	let currentFd = fs.openSync(realRoot, directoryFlags);
 	try {
@@ -64,6 +67,34 @@ function relativeInside(base: string, candidate: string): string | undefined {
 		return undefined;
 	}
 	return relative;
+}
+
+/**
+ * Read one confined file on Windows.
+ * Windows has no `/dev/fd` path for an open directory.
+ * The reader rejects a symlink at each path component.
+ */
+function readInsideRootOnWindows(
+	realRoot: string,
+	parts: string[],
+): { text: string; filename: string } {
+	let current = realRoot;
+	for (const part of parts.slice(0, -1)) {
+		current = nodePath.join(current, part);
+		const directory = fs.lstatSync(current);
+		if (directory.isSymbolicLink() || !directory.isDirectory()) {
+			throw new Error("Ecto rejects an include that leaves the template root.");
+		}
+	}
+	const filename = nodePath.join(current, parts[parts.length - 1] as string);
+	const file = fs.lstatSync(filename);
+	if (file.isSymbolicLink() || !file.isFile()) {
+		throw new Error("Ecto rejects an include that leaves the template root.");
+	}
+	return {
+		text: fs.readFileSync(filename, "utf8"),
+		filename,
+	};
 }
 
 /**
