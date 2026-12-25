@@ -15,7 +15,7 @@ allowBuilds:
 # An undici@7 request resolves to 8.14.1.
 # miniflare, wrangler, and @cloudflare/workers-utils pin undici 7.30.1.
 # The override keeps those requests on 8.14.1.
-# miniflare pins ws to 8.21.0. The override keeps miniflare on ws 8.23.3.
+# miniflare pins ws to 8.21.0. The override keeps miniflare on ws 8.23.4.
 overrides:
   "undici@7": "8.14.1"
-  "miniflare>ws": "8.23.3"
+  "miniflare>ws": "8.23.4"
