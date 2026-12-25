@@ -50,6 +50,7 @@ jobs:
       with:
         mode: firewall-free
         firewall-version: "1.16.1"
+        shims: false
 
     # Initializes the CodeQL tools for scanning.
     - name: Initialize CodeQL
