@@ -173,7 +173,7 @@ settings:
 
 overrides:
   undici@7: 8.14.1
-  miniflare>ws: ^8.23.0
+  miniflare>ws: 8.23.3
 
 importers:
 
@@ -2968,8 +2968,8 @@ packages:
     resolution: {integrity: sha512-VK3Jon/q5pDShuW271zMeEE65KkiEk2Aw/Z3qW82fFvOr527Qm//WUSI8MeKsBk7jKVgaOPvz62kgT9VYXk14g==}
     engines: {node: ^22.18.0 || >=24.0.0}
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+  ws@8.23.3:
+    resolution: {integrity: sha512-ezVYJPCegmCKBHT601xMRCmEkPIfkpOPwDjbAtrqG2JTYl5BlJgC5EUDoHRCq81oSMoqA0Tr0S4pns1xtL+PSg==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -5056,7 +5056,7 @@ snapshots:
       sharp: 0.35.5(@types/node@24.19.2)
       undici: 8.14.1
       workerd: 1.20261118.1
-      ws: 8.23.0
+      ws: 8.23.3
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -5832,7 +5832,7 @@ snapshots:
       - '@types/react'
       - supports-color
 
-  ws@8.23.0: {}
+  ws@8.23.3: {}
 
   xdg-basedir@5.1.0: {}
 
