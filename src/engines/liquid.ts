@@ -183,5 +183,31 @@ function confinedFs(base: FS, directories: string[]): FS {
 	}
 	if (Object.keys(confined).length === 0) return base;
 
-	return Object.create(base, confined) as FS;
+	return bindFilesystem(base, confined);
+}
+
+/**
+ * Copy each base method onto a new filesystem.
+ * Each copied method keeps the caller filesystem as `this`.
+ * The confined read methods replace the default LiquidJS reads.
+ */
+function bindFilesystem(base: FS, confined: PropertyDescriptorMap): FS {
+	const wrapped = {} as FS & Record<string, unknown>;
+	const seen = new Set<string>();
+	let current: object | null = base;
+	while (current && current !== Object.prototype) {
+		for (const key of Reflect.ownKeys(current)) {
+			if (typeof key !== "string" || seen.has(key) || key in confined) {
+				continue;
+			}
+			seen.add(key);
+			const value = (base as unknown as Record<string, unknown>)[key];
+			wrapped[key] = typeof value === "function" ? value.bind(base) : value;
+		}
+		current = Object.getPrototypeOf(current);
+	}
+	for (const [key, descriptor] of Object.entries(confined)) {
+		wrapped[key] = descriptor.value;
+	}
+	return wrapped;
 }

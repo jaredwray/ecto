@@ -112,6 +112,46 @@ it("Pug - an include cannot leave the template root", async () => {
 	}
 });
 
+it("Pug - an include stays inside the root on the Windows reader", () => {
+	const parent = fs.mkdtempSync(path.join(os.tmpdir(), "ecto-pug-win-"));
+	const root = path.join(parent, "root");
+	const outside = path.join(parent, "secret.pug");
+	fs.mkdirSync(path.join(root, "sub"), { recursive: true });
+	fs.writeFileSync(outside, "p PUG-SECRET");
+	fs.writeFileSync(path.join(root, "page.pug"), "p INSIDE");
+	fs.writeFileSync(path.join(root, "sub", "near.pug"), "include ../page.pug");
+	fs.mkdirSync(path.join(root, "folder.pug"));
+	fs.writeFileSync(path.join(root, "note.pug"), "p NOTE");
+	fs.symlinkSync(outside, path.join(root, "leak.pug"));
+	fs.symlinkSync(parent, path.join(root, "trap"));
+	const platform = Object.getOwnPropertyDescriptor(process, "platform");
+	const engine = new Pug();
+	engine.rootTemplatePath = root;
+	try {
+		Object.defineProperty(process, "platform", { value: "win32" });
+		expect(engine.renderSync("include /page.pug")).toBe("<p>INSIDE</p>");
+		expect(engine.renderSync("include /sub/near.pug")).toBe("<p>INSIDE</p>");
+		expect(() => engine.renderSync("include /leak.pug")).toThrow(
+			/leaves the template root/,
+		);
+		expect(() => engine.renderSync("include /trap/secret.pug")).toThrow(
+			/leaves the template root/,
+		);
+		expect(() => engine.renderSync("include /folder.pug")).toThrow(
+			/leaves the template root/,
+		);
+		expect(() => engine.renderSync("include /note.pug/child.pug")).toThrow(
+			/leaves the template root/,
+		);
+		expect(() => engine.renderSync("include /../secret.pug")).toThrow(
+			/leaves the template root/,
+		);
+	} finally {
+		if (platform) Object.defineProperty(process, "platform", platform);
+		fs.rmSync(parent, { recursive: true, force: true });
+	}
+});
+
 it("Pug - an include fails after the caller clears the template root", async () => {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "ecto-pug-clear-"));
 	fs.writeFileSync(path.join(root, "page.pug"), "p INSIDE");

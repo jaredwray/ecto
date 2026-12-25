@@ -353,6 +353,39 @@ it("Liquid - a caller fs that uses the default read stays inside the root", asyn
 	}
 });
 
+it("Liquid - a caller fs keeps private state when it uses the default read", () => {
+	const parent = fs.mkdtempSync(path.join(os.tmpdir(), "ecto-liquid-fs-this-"));
+	const root = path.join(parent, "root");
+	fs.mkdirSync(root);
+	fs.writeFileSync(path.join(root, "page.liquid"), "INSIDE");
+	const defaults = defaultOptions.fs;
+	class HybridFs {
+		readonly #ready = true;
+
+		existsSync(filepath: string): boolean {
+			return this.#ready && fs.existsSync(filepath);
+		}
+
+		async exists(filepath: string): Promise<boolean> {
+			return this.existsSync(filepath);
+		}
+
+		readFile = defaults.readFile;
+		readFileSync = defaults.readFileSync;
+
+		resolve(directory: string, file: string): string {
+			return path.resolve(directory, `${file}.liquid`);
+		}
+	}
+	const engine = new Liquid({ fs: new HybridFs(), relativeReference: false });
+	engine.rootTemplatePath = root;
+	try {
+		expect(engine.renderSync("{% render 'page' %}")).toBe("INSIDE");
+	} finally {
+		fs.rmSync(parent, { recursive: true, force: true });
+	}
+});
+
 it("Liquid - a caller fs with its own read owns the read", async () => {
 	// The disk has no file of this filesystem.
 	class MemoryFs {
