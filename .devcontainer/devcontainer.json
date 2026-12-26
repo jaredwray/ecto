@@ -1,5 +1,5 @@
 {
   "name": "Node.js",
-  "image": "mcr.microsoft.com/devcontainers/javascript-node:5.2.6-24-trixie@sha256:375f1ba34dab874ae487acb0b2bb3e9fd1b67fe3ea6e80c16e35713487f47c6a",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:5.2.7-24-trixie@sha256:56a7d5570b644ed88c4ab3529f46bd662d656ebe9e73de06076af91a75fa8f3e",
   "postCreateCommand": "bash ./scripts/setup-cloud-environment.sh"
 }
