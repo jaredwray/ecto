@@ -71,7 +71,7 @@
     "@types/nunjucks": "^3.2.7",
     "@types/pug": "^2.0.10",
     "@vitest/coverage-v8": "^5.1.2",
-    "docula": "^3.0.2",
+    "docula": "^3.0.3",
     "rimraf": "^6.1.5",
     "tsdown": "^0.23.11",
     "typescript": "^7.1.2",
