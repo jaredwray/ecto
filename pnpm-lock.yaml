@@ -199,8 +199,8 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
       hookified:
-        specifier: ^3.1.0
-        version: 3.1.0
+        specifier: ^3.3.0
+        version: 3.3.0
       liquidjs:
         specifier: ^10.30.1
         version: 10.30.1
