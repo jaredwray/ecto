@@ -190,8 +190,8 @@ importers:
   .:
     dependencies:
       '@jaredwray/fumanchu':
-        specifier: ^4.7.5
-        version: 4.7.5
+        specifier: ^4.7.6
+        version: 4.7.6
       cacheable:
         specifier: ^2.5.0
         version: 2.5.0
@@ -818,8 +818,8 @@ packages:
   '@isaacs/nonrecursive-glob-match@1.1.9':
     resolution: {integrity: sha512-uXuV6TxU6czn7KUFnzIMwFCv4WJjOQWFViuBHIagewb5IVG4wvziEE6PIecZ68onEFrvfIRFoI1CqsQrKnC3tA==}
 
-  '@jaredwray/fumanchu@4.7.5':
-    resolution: {integrity: sha512-+bbHeYBqHjKUK547i4wnJaJZLFK6p/XiIi1Ch1E3yCAfFUsd9bUj7ghBuDRKg9/aD+Gh4j+tVQNG52sdM5tWgQ==}
+  '@jaredwray/fumanchu@4.7.6':
+    resolution: {integrity: sha512-SpDBBmfYvUPt9tAv1Dk5RH/mbh/HO+wUMWdjNmg0wQQnhALyXsD7p7sH0pTDLmXuVoi6KHxncf3Kby4kkpjOFQ==}
 
   '@jridgewell/resolve-uri@3.1.2':
     resolution: {integrity: sha512-bRISgCIjP20/tbWSPWMEi54QVPRZExkuD9lJL+UIxUKtwVJA8wW1Trb1jMs1RFXo1CBTNZ/5hpC9QvmKWdopKw==}
@@ -3282,7 +3282,7 @@ snapshots:
 
   '@isaacs/nonrecursive-glob-match@1.1.9': {}
 
-  '@jaredwray/fumanchu@4.7.5':
+  '@jaredwray/fumanchu@4.7.6':
     dependencies:
       '@cacheable/memory': 2.2.0
       chrono-node: 2.10.3
@@ -3848,7 +3848,7 @@ snapshots:
 
   ecto@5.1.1(supports-color@10.2.2):
     dependencies:
-      '@jaredwray/fumanchu': 4.7.5
+      '@jaredwray/fumanchu': 4.7.6
       cacheable: 2.5.0
       ejs: 6.0.1
       hookified: 3.1.0
